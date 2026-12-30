@@ -1,0 +1,6 @@
+{
+  "name": "Retro VHS & DVD Video Player",
+  "description": "Authentic 1980s–2000s VHS VCR deck and brushed-silver DVD player built with pure HTML, CSS, and JavaScript. Plays local videos directly in your browser with realistic loading animations, VHS noise/scanlines, and an interactive DVD menu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KODAMA VHS &amp; DVD プレイヤー</title>
+    <meta
+      name="description"
+      content="1980年代〜2000年代の家電デザインを再現したレトロVHSビデオデッキ・DVDプレイヤー。PCの動画ファイルをブラウザ内で直接再生できます。"
+    />
+    <meta property="og:title" content="KODAMA VHS &amp; DVD プレイヤー" />
+    <meta
+      property="og:description"
+      content="VHSカセット挿入・ノイズ演出、DVDトレイ開閉・ディスク回転・メニュー画面を純粋なHTML/CSS/JavaScriptで再現したレトロ動画プレイヤー。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body data-mode="vhs" class="is-fx-off">
+    <!-- Hidden local video file input (supports single or multiple local video files) -->
+    <input
+      type="file"
+      id="fileInput"
+      accept="video/*,.mp4,.webm,.mov,.m4v,.mkv,.ogv,.avi"
+      multiple
+      hidden
+    />
+
+    <div class="app-shell">
+      <!-- Top Bar: Brand / Mode Switch / Primary Action -->
+      <header class="top-bar">
+        <a href="#top" class="brand-mark" aria-label="KODAMA レトロ動画プレイヤー">
+          KODAMA
+        </a>
+
+        <div class="mode-switch" role="tablist" aria-label="プレイヤーモード切替">
+          <button
+            type="button"
+            id="modeVhsBtn"
+            class="mode-btn is-active"
+            role="tab"
+            aria-selected="true"
+            data-target-mode="vhs"
+          >
+            VHSデッキ
+          </button>
+          <button
+            type="button"
+            id="modeDvdBtn"
+            class="mode-btn"
+            role="tab"
+            aria-selected="false"
+            data-target-mode="dvd"
+          >
+            DVDプレイヤー
+          </button>
+        </div>
+
+        <button type="button" id="openFileBtn" class="open-file-btn">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              d="M3 7a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>動画を開く</span>
+        </button>
+      </header>
+
+      <main class="rack-stage" id="top">
+        <!-- CRT / Home Theater Display Monitor -->
+        <section
+          class="monitor-cabinet"
+          id="monitorCabinet"
+          aria-label="テレビモニター"
+        >
+          <div class="monitor-bezel">
+            <div class="monitor-screen-frame" id="screenContainer">
+              <!-- Actual HTML5 Video Element -->
+              <video
+                id="videoEl"
+                playsinline
+                preload="metadata"
+                aria-label="再生中の動画"
+              ></video>
+
+              <!-- VHS Analog Noise Canvas (active in VHS mode when needed) -->
+              <canvas
+                id="vhsNoiseCanvas"
+                class="vhs-noise-canvas"
+                aria-hidden="true"
+              ></canvas>
+
+              <!-- VHS Scanlines, Tracking Bar & Vignette Overlay -->
+              <div class="vhs-fx-layer" id="vhsFxLayer" aria-hidden="true">
+                <div class="vhs-scanlines"></div>
+                <div class="vhs-tracking-bar" id="vhsTrackingBar"></div>
+                <div class="vhs-chroma-edge"></div>
+                <div class="crt-vignette"></div>
+              </div>
+
+              <!-- DVD Gloss Glass Reflection Layer -->
+              <div class="dvd-fx-layer" aria-hidden="true">
+                <div class="dvd-screen-sheen"></div>
+              </div>
+
+              <!-- Classic On-Screen Display (OSD) -->
+              <div class="tv-osd" id="tvOsd" aria-live="polite">
+                <div class="osd-top-row">
+                  <span class="osd-status" id="osdStatus">STOP</span>
+                  <span class="osd-meta" id="osdMeta">SP Hi-Fi</span>
+                </div>
+                <div class="osd-bottom-row">
+                  <span class="osd-counter" id="osdCounter">0:00:00</span>
+                  <span class="osd-channel" id="osdChannel">LINE 1</span>
+                </div>
+              </div>
+
+              <!-- Standby / Empty State & Drop Zone Overlay -->
+              <div class="screen-placeholder" id="screenPlaceholder">
+                <div class="blue-screen-content" id="blueScreenContent">
+                  <p class="standby-kicker" id="standbyKicker">VIDEO IN · LINE 1</p>
+                  <h1 class="standby-title" id="standbyTitle">
+                    カセットを挿入してください
+                  </h1>
+                  <p class="standby-sub" id="standbySub">
+                    動画ファイルをここにドラッグ＆ドロップするか、下のボタンから選択します。
+                  </p>
+                  <button
+                    type="button"
+                    id="placeholderOpenBtn"
+                    class="placeholder-cta"
+                  >
+                    PCから動画を選ぶ
+                  </button>
+                </div>
+              </div>
+
+              <!-- Error Message Overlay -->
+              <div class="screen-error" id="screenError" hidden role="alert">
+                <p class="error-title">この動画形式は再生できません</p>
+                <p class="error-desc" id="screenErrorDesc">
+                  MP4（H.264）やWebM形式のファイルをお試しください。
+                </p>
+                <button type="button" id="errorRetryBtn" class="placeholder-cta">
+                  別の動画を選ぶ
+                </button>
+              </div>
+
+              <!-- Authentic 2000s DVD Root & Chapter Menu Overlay -->
+              <div
+                class="dvd-menu-overlay"
+                id="dvdMenuOverlay"
+                hidden
+                role="dialog"
+                aria-label="DVDメニュー"
+              >
+                <div class="dvd-menu-backdrop"></div>
+                <div class="dvd-menu-inner">
+                  <div class="dvd-menu-header">
+                    <span class="dvd-menu-kicker">DVD VIDEO · MAIN MENU</span>
+                    <h2 class="dvd-menu-title" id="dvdMenuTitle">DISC TITLE</h2>
+                  </div>
+
+                  <!-- Main Menu View -->
+                  <div class="dvd-menu-panel" id="dvdMenuMain">
+                    <ul class="dvd-menu-list" role="menu">
+                      <li>
+                        <button
+                          type="button"
+                          class="dvd-menu-item is-selected"
+                          data-dvd-action="play"
+                          role="menuitem"
+                        >
+                          <span class="dvd-cursor" aria-hidden="true">▶</span>
+                          <span>本編を再生</span>
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          class="dvd-menu-item"
+                          data-dvd-action="chapters"
+                          role="menuitem"
+                        >
+                          <span class="dvd-cursor" aria-hidden="true">▶</span>
+                          <span>チャプター選択</span>
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          class="dvd-menu-item"
+                          data-dvd-action="settings"
+                          role="menuitem"
+                        >
+                          <span class="dvd-cursor" aria-hidden="true">▶</span>
+                          <span>音声・再生設定</span>
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          class="dvd-menu-item"
+                          data-dvd-action="eject"
+                          role="menuitem"
+                        >
+                          <span class="dvd-cursor" aria-hidden="true">▶</span>
+                          <span>ディスクを取り出す</span>
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <!-- Chapters Submenu -->
+                  <div class="dvd-menu-panel" id="dvdMenuChapters" hidden>
+                    <div class="dvd-chapter-grid" id="dvdChapterGrid"></div>
+                    <button
+                      type="button"
+                      class="dvd-back-btn"
+                      data-dvd-action="back"
+                    >
+                      ◀ メインメニューに戻る
+                    </button>
+                  </div>
+
+                  <!-- Settings Submenu -->
+                  <div class="dvd-menu-panel" id="dvdMenuSettings" hidden>
+                    <div class="dvd-settings-list">
+                      <button
+                        type="button"
+                        class="dvd-menu-item"
+                        id="dvdToggleMuteItem"
+                        data-dvd-action="toggle-mute"
+                      >
+                        <span class="dvd-cursor" aria-hidden="true">▶</span>
+                        <span>音声出力: <strong id="dvdMuteState">ステレオ ON</strong></span>
+                      </button>
+                      <button
+                        type="button"
+                        class="dvd-menu-item"
+                        id="dvdToggleRepeatItem"
+                        data-dvd-action="toggle-repeat"
+                      >
+                        <span class="dvd-cursor" aria-hidden="true">▶</span>
+                        <span>リピート再生: <strong id="dvdRepeatState">オフ</strong></span>
+                      </button>
+                      <button
+                        type="button"
+                        class="dvd-menu-item"
+                        id="dvdToggleOsdItem"
+                        data-dvd-action="toggle-osd"
+                      >
+                        <span class="dvd-cursor" aria-hidden="true">▶</span>
+                        <span>画面表示(OSD): <strong id="dvdOsdState">オン</strong></span>
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      class="dvd-back-btn"
+                      data-dvd-action="back"
+                    >
+                      ◀ メインメニューに戻る
+                    </button>
+                  </div>
+
+                  <p class="dvd-menu-hint">
+                    クリック または 矢印キー・Enterキーで選択
+                  </p>
+                </div>
+              </div>
+
+              <!-- Drag Over Highlight -->
+              <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+                <p id="dropOverlayText">動画をドロップしてセット</p>
+              </div>
+            </div>
+
+            <!-- Monitor Bottom Badge Strip -->
+            <div class="monitor-chin">
+              <div class="monitor-brand">KODAMA TRINI-COLOR</div>
+              <div class="monitor-controls-mini">
+                <button
+                  type="button"
+                  id="aspectToggleBtn"
+                  class="chin-btn"
+                  title="画面比率を切替"
+                >
+                  16:9
+                </button>
+                <span class="monitor-power-lamp" aria-hidden="true"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =======================================================
+             VHS VIDEO CASSETTE RECORDER DECK (Matte Black 1980s/90s)
+             ======================================================= -->
+        <section
+          class="hardware-deck vhs-deck"
+          id="vhsDeck"
+          aria-label="VHSビデオデッキ"
+        >
+          <div class="deck-top-vent" aria-hidden="true"></div>
+          <div class="deck-fascia">
+            <!-- Left Zone: Brand & Power/Status LEDs + Cassette Slot -->
+            <div class="vhs-left">
+              <div class="vhs-engraving">
+                <span class="engraving-brand">KODAMA</span>
+                <span class="engraving-model">VH-880 · Hi-Fi STEREO</span>
+              </div>
+
+              <div class="vhs-leds">
+                <span class="led-group">
+                  <span class="led-dot is-red" id="vhsPowerLed"></span>
+                  <span class="led-label">POWER</span>
+                </span>
+                <span class="led-group">
+                  <span class="led-dot" id="vhsTapeLed"></span>
+                  <span class="led-label">TAPE</span>
+                </span>
+                <span class="led-group">
+                  <span class="led-dot" id="vhsPlayLed"></span>
+                  <span class="led-label">PLAY</span>
+                </span>
+              </div>
+
+              <!-- Cassette Insertion Bay + 3D Animated Tape -->
+              <div class="vhs-bay-wrap">
+                <div class="vhs-slot" id="vhsSlot" aria-label="VHSカセット挿入口">
+                  <!-- Interior tape transport seen when flap opens -->
+                  <div class="vhs-slot-cavity">
+                    <div class="vhs-internal-reels">
+                      <div class="vhs-reel" id="vhsReelLeft">
+                        <span class="reel-hub"></span>
+                      </div>
+                      <div class="vhs-tape-bridge"></div>
+                      <div class="vhs-reel" id="vhsReelRight">
+                        <span class="reel-hub"></span>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- Hinged spring flap -->
+                  <div class="vhs-flap" id="vhsFlap">
+                    <span class="vhs-flap-text">VHS</span>
+                    <span class="vhs-flap-sub">4-HEAD · Hi-Fi</span>
+                  </div>
+                </div>
+
+                <!-- Smoke-glass inspection window showing spinning reels during playback -->
+                <div class="vhs-reel-window" id="vhsReelWindow" aria-hidden="true">
+                  <div class="window-reel" id="vhsWinReelLeft"></div>
+                  <div class="window-reel" id="vhsWinReelRight"></div>
+                </div>
+
+                <!-- Animated Physical VHS Cassette (clickable to insert/choose video) -->
+                <button
+                  type="button"
+                  class="vhs-cassette"
+                  id="vhsCassette"
+                  title="クリックしてVHSカセットを挿入 / 動画を選択"
+                >
+                  <span class="cassette-spine">
+                    <span class="cassette-grade">E-180</span>
+                    <span class="cassette-label" id="vhsCassetteLabel">
+                      動画を選択して挿入
+                    </span>
+                    <span class="cassette-badge">VHS</span>
+                  </span>
+                  <span class="cassette-body-top" aria-hidden="true">
+                    <span class="cassette-win">
+                      <span class="cassette-spool"></span>
+                      <span class="cassette-spool"></span>
+                    </span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Right Zone: VFD Display, Transport Keys & Tracking Control -->
+            <div class="vhs-right">
+              <!-- Glowing Green/Teal VFD Display -->
+              <div class="vfd-panel vfd-vhs" aria-live="polite">
+                <div class="vfd-row-top">
+                  <span class="vfd-mode" id="vhsVfdMode">NO TAPE</span>
+                  <span class="vfd-speed" id="vhsVfdSpeed">SP</span>
+                  <span class="vfd-hifi">Hi-Fi</span>
+                </div>
+                <div class="vfd-row-main">
+                  <span class="vfd-time" id="vhsVfdTime">0:00:00</span>
+                  <span class="vfd-remain" id="vhsVfdRemain">-0:00:00</span>
+                </div>
+                <div class="vfd-meter-row">
+                  <span class="vfd-meter-label">L/R</span>
+                  <div class="vfd-bars" id="vhsLevelBars" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                    <span></span><span></span><span></span><span></span>
+                    <span></span><span></span>
+                  </div>
+                  <span class="vfd-track-readout" id="vhsVfdTrack">TRK 45</span>
+                </div>
+              </div>
+
+              <!-- Physical Transport Buttons -->
+              <div class="deck-buttons vhs-buttons" role="group" aria-label="VHS操作ボタン">
+                <button
+                  type="button"
+                  class="hw-btn"
+                  data-action="rew"
+                  id="vhsRewBtn"
+                  title="巻き戻し (早戻し)"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">◀◀</span>
+                  <span class="hw-btn-text">REW</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn is-primary"
+                  data-action="play"
+                  id="vhsPlayBtn"
+                  title="再生"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">▶</span>
+                  <span class="hw-btn-text">PLAY</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn"
+                  data-action="pause"
+                  id="vhsPauseBtn"
+                  title="一時停止"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">❚❚</span>
+                  <span class="hw-btn-text">PAUSE</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn"
+                  data-action="ff"
+                  id="vhsFfBtn"
+                  title="早送り"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">▶▶</span>
+                  <span class="hw-btn-text">FF</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn"
+                  data-action="stop"
+                  id="vhsStopBtn"
+                  title="停止"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">■</span>
+                  <span class="hw-btn-text">STOP</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn hw-btn-eject"
+                  data-action="eject"
+                  id="vhsEjectBtn"
+                  title="カセット排出"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">⏏</span>
+                  <span class="hw-btn-text">EJECT</span>
+                </button>
+              </div>
+
+              <!-- Analog Tracking / Noise Adjustment Slider -->
+              <div class="vhs-tracking-strip">
+                <button
+                  type="button"
+                  id="vhsFxToggleBtn"
+                  class="mini-hw-btn"
+                  title="VHSエフェクトのON/OFFを切替"
+                  aria-pressed="false"
+                >
+                  エフェクト OFF
+                </button>
+                <label for="vhsNoiseSlider" class="tracking-label">
+                  ノイズ量
+                </label>
+                <input
+                  type="range"
+                  id="vhsNoiseSlider"
+                  min="0"
+                  max="100"
+                  value="35"
+                  class="hw-slider"
+                />
+                <span class="tracking-value" id="vhsNoiseValue">35%</span>
+                <button
+                  type="button"
+                  id="vhsNoiseBurstBtn"
+                  class="mini-hw-btn"
+                  title="一時的なトラッキング乱れを再現"
+                >
+                  調整
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="deck-feet" aria-hidden="true">
+            <span></span><span></span>
+          </div>
+        </section>
+
+        <!-- =======================================================
+             DVD PLAYER DECK (Brushed Silver Aluminum 2000s)
+             ======================================================= -->
+        <section
+          class="hardware-deck dvd-deck"
+          id="dvdDeck"
+          hidden
+          aria-label="DVDプレイヤー"
+        >
+          <div class="deck-fascia dvd-fascia">
+            <!-- Left Zone: Brand + Motorized Disc Tray -->
+            <div class="dvd-left">
+              <div class="dvd-engraving">
+                <span class="engraving-brand">KODAMA</span>
+                <span class="engraving-model">DV-520 · PROGRESSIVE</span>
+              </div>
+
+              <!-- Motorized Disc Tray & Spinning Disc Viewport -->
+              <div class="dvd-bay-wrap">
+                <div class="dvd-slot-bezel" id="dvdSlotBezel">
+                  <div class="dvd-drawer-door" id="dvdDrawerDoor">
+                    <span class="dvd-door-logo">DVD VIDEO</span>
+                    <span class="dvd-door-line"></span>
+                  </div>
+
+                  <!-- Sliding Motorized Tray -->
+                  <div class="dvd-tray" id="dvdTray" aria-label="DVDディスクトレイ">
+                    <div class="dvd-tray-well">
+                      <button
+                        type="button"
+                        class="dvd-disc"
+                        id="dvdDisc"
+                        title="クリックしてDVDをセット / 動画を選択"
+                      >
+                        <span class="disc-rainbow" aria-hidden="true"></span>
+                        <span class="disc-label-ring">
+                          <span class="disc-title" id="dvdDiscTitle">
+                            NO DISC
+                          </span>
+                          <span class="disc-format">DVD-R</span>
+                        </span>
+                        <span class="disc-hub" aria-hidden="true"></span>
+                      </button>
+                    </div>
+                    <div class="dvd-tray-lip" aria-hidden="true"></div>
+                  </div>
+                </div>
+
+                <!-- Circular Smoked Acrylic Spinning Disc Inspection Window -->
+                <div class="dvd-spin-window" id="dvdSpinWindow" aria-hidden="true">
+                  <div class="spin-window-disc" id="dvdSpinWindowDisc">
+                    <span class="spin-hub"></span>
+                  </div>
+                  <div class="spin-window-glass"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Zone: Blue-Ice Acrylic VFD & Silver Tactile Buttons -->
+            <div class="dvd-right">
+              <div class="vfd-panel vfd-dvd" aria-live="polite">
+                <div class="vfd-row-top">
+                  <span class="vfd-mode" id="dvdVfdMode">NO DISC</span>
+                  <span class="vfd-chapter" id="dvdVfdChapter">T-01 C-01</span>
+                  <span class="vfd-format">DVD</span>
+                </div>
+                <div class="vfd-row-main">
+                  <span class="vfd-time" id="dvdVfdTime">0:00:00</span>
+                  <span class="vfd-remain" id="dvdVfdRemain">-0:00:00</span>
+                </div>
+                <div class="vfd-row-sub">
+                  <span id="dvdVfdTrayState">TRAY CLOSED</span>
+                  <span id="dvdVfdRate">1.0×</span>
+                </div>
+              </div>
+
+              <div class="deck-buttons dvd-buttons" role="group" aria-label="DVD操作ボタン">
+                <button
+                  type="button"
+                  class="hw-btn dvd-btn"
+                  data-action="rew"
+                  id="dvdRewBtn"
+                  title="巻き戻し"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">◀◀</span>
+                  <span class="hw-btn-text">REW</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn dvd-btn is-primary"
+                  data-action="play"
+                  id="dvdPlayBtn"
+                  title="再生"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">▶</span>
+                  <span class="hw-btn-text">PLAY</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn dvd-btn"
+                  data-action="pause"
+                  id="dvdPauseBtn"
+                  title="一時停止"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">❚❚</span>
+                  <span class="hw-btn-text">PAUSE</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn dvd-btn"
+                  data-action="ff"
+                  id="dvdFfBtn"
+                  title="早送り"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">▶▶</span>
+                  <span class="hw-btn-text">FF</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn dvd-btn"
+                  data-action="stop"
+                  id="dvdStopBtn"
+                  title="停止"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">■</span>
+                  <span class="hw-btn-text">STOP</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn dvd-btn"
+                  data-action="eject"
+                  id="dvdEjectBtn"
+                  title="トレイ開閉"
+                >
+                  <span class="hw-btn-icon" aria-hidden="true">⏏</span>
+                  <span class="hw-btn-text">OPEN</span>
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn dvd-btn dvd-menu-trigger"
+                  id="dvdMenuBtn"
+                  title="DVDメニュー表示"
+                >
+                  <span class="hw-btn-text">MENU</span>
+                </button>
+              </div>
+
+              <div class="dvd-sub-controls">
+                <button
+                  type="button"
+                  class="mini-hw-btn is-silver"
+                  id="dvdTopMenuBtn"
+                >
+                  チャプター一覧
+                </button>
+                <span class="dvd-accent-led" id="dvdPowerLed" aria-hidden="true"></span>
+              </div>
+            </div>
+          </div>
+          <div class="deck-feet" aria-hidden="true">
+            <span></span><span></span>
+          </div>
+        </section>
+
+        <!-- Shared Precision Playback Control Strip -->
+        <section class="remote-bar" aria-label="共通再生コントロール">
+          <div class="seek-row">
+            <span class="time-readout" id="currentTimeText">0:00</span>
+            <div class="seek-track-wrap">
+              <input
+                type="range"
+                id="seekBar"
+                min="0"
+                max="1000"
+                value="0"
+                step="1"
+                class="seek-slider"
+                aria-label="再生位置"
+              />
+              <div class="chapter-ticks" id="chapterTicks" aria-hidden="true"></div>
+            </div>
+            <span class="time-readout" id="remainingTimeText">-0:00</span>
+          </div>
+
+          <div class="utility-row">
+            <div class="volume-group">
+              <button
+                type="button"
+                id="muteBtn"
+                class="util-btn"
+                aria-label="ミュート切替"
+                title="ミュート (M)"
+              >
+                <svg
+                  id="volumeIcon"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M11 5 6 9H3v6h3l5 4V5z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    id="volumeWavePath"
+                    d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+              <input
+                type="range"
+                id="volumeSlider"
+                min="0"
+                max="1"
+                step="0.01"
+                value="0.85"
+                class="volume-slider"
+                aria-label="音量"
+              />
+              <span class="volume-readout" id="volumeValue">85%</span>
+            </div>
+
+            <div class="utility-actions">
+              <span class="loaded-filename" id="loadedFileName">未挿入</span>
+              <button
+                type="button"
+                id="fxMasterBtn"
+                class="util-btn"
+                title="すべての映像エフェクトをON/OFF切替"
+                aria-pressed="false"
+              >
+                エフェクト OFF
+              </button>
+              <button type="button" id="speedBtn" class="util-btn" title="再生速度を切替">
+                1.0×
+              </button>
+              <button type="button" id="repeatBtn" class="util-btn" title="リピート再生">
+                リピート
+              </button>
+              <button type="button" id="sfxBtn" class="util-btn is-on" title="デッキの動作音を切替">
+                効果音 ON
+              </button>
+              <button type="button" id="fullscreenBtn" class="util-btn" title="全画面表示 (F)">
+                全画面
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Local Library Shelf (shown once user selects one or more videos) -->
+        <section class="media-shelf" id="mediaShelf" hidden aria-label="読み込んだ動画リスト">
+          <div class="shelf-head">
+            <h2 class="shelf-title">読み込んだメディア</h2>
+            <button type="button" id="addMoreBtn" class="shelf-add-btn">
+              + 追加
+            </button>
+          </div>
+          <div class="shelf-list" id="shelfList"></div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <p>
+          動画ファイルはブラウザ内でのみ再生され、外部サーバーへ送信されません。
+        </p>
+        <p class="shortcuts-line">
+          Space: 再生/停止 · ←→: 5秒移動 · ↑↓: 音量 · M: ミュート · F: 全画面 · E: 挿入/排出
+        </p>
+      </footer>
+    </div>
+
+    <script src="./script.js"></script>
+  </body>
+</html>
